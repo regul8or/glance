@@ -77,3 +77,58 @@ A **Panel** is a full-screen, self-contained view (e.g., `clock`, `weather`, `me
 - URL parameters preserved: `?device=kitchen` → PWA shortcut  
 - CSS detects `display-mode: standalone` for kiosk optimizations  
 - Service Worker caches essentials for offline static panels
+
+## 🚫 Non-Goals (v1.0)
+
+| Feature | Reason |
+|---------|--------|
+| User accounts / roles | Overhead. Devices are trusted; config is dev-managed. |
+| Mobile (portrait/phone) support | Tablets only — landscape, 10"+ screens. |
+| Drag-and-drop layout editor | Too much JS. Layout is intentional, not emergent. |
+| OTA updates | Manual `rsync` & refresh is sufficient for personal use. |
+| Cloud sync / backup | My NAS is the backup. |
+| Internationalization (i18n) | English-first; strings are few and static. But regional settings for time and calendars are buil-it |
+| Docker / containerization | I prefer bare-metal Python; Glance frontend is static. |
+
+## 🧩 Architecture Snapshot
+
+```
+[Android Tablet]
+     │
+     ▼
+PWA (Chromium, kiosk mode)
+ ├─ index.html + manifest.json + sw.js
+ ├─ app.js → config loader → carousel → panel mounter
+ ├─ style.css (global)
+ ├─ assets/
+ │   ├── icons/            ← app icons, favicon (pre-generated set)
+ │   ├── fonts/            ← optional (e.g., Inter)
+ │   └── img/              ← global graphics
+ ├─ panels/
+ │   └── clock/
+ │       ├── panel.js
+ │       ├── style.css     ← optional
+ │       └── assets/       ← optional
+ └─ lib/
+     ├─ paho-mqtt.js
+     └─ chart.umd.js       ← optional
+
+[HTTP Server]
+ ├─ /glance/               → static files
+ └─ /glance/config/        → global.json, kitchen.json, …
+
+[Mosquitto]
+ └─ listener 9001 (LAN-only, ws, anon; configurable)
+     → topics: configured base e.g., glance/<device-id>/#
+
+[Other Services]
+ └─ Tunnel Manager, NAS monitor, Immich, etc.
+     → publish to configured topics
+```
+
+## 📜 License & Scope
+
+- **License**: Think it later — it’s my lab
+- **Scope**: Personal use. No team. No budget. Infinite curiosity.
+- **Longevity**: Designed to run for years without breaking.
+- **Ethos**: *“If it’s not simple, it’s not finished.”*
