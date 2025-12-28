@@ -132,3 +132,7 @@ PWA (Chromium, kiosk mode)
 - **Scope**: Personal use. No team. No budget. Infinite curiosity.
 - **Longevity**: Designed to run for years without breaking.
 - **Ethos**: *“If it’s not simple, it’s not finished.”*
+
+# Attribution
+
+This project was built using AI-assisted development with Qwen. I told it what to build and the AI did a lot of typing. Commits with AI contributions are marked appropriately because I'm not going to pretend otherwise.
