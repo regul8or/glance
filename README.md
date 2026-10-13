@@ -1,138 +1,122 @@
-# Glance Project Philosophy
+# Glance
 
-Glance turns idle tablets into serene, real-time windows into your home lab — no cloud, no bloat, just insight at a glance
+**Document Last Updated**: 2026-10-12  
+**Project Status**: Production
 
-## 🌟 Vision
+A Progressive Web Application that turns idle Android tablets into full-screen dashboards for a home lab. Data flows over the local network via MQTT — no cloud dependency. Swipe between various panels on always-on displays.
 
-**Glance turns idle tablets into serene, real-time windows into home lab — no cloud, no bloat, just insight at a glance.**
-
-It is not a generic dashboard.
-
-It is a *personal observatory*: a full-screen, swipeable interface where each **Panel** reveals a facet of your system’s state — time, weather, health, intent — delivered with minimal latency, zero external dependencies, and maximal calm.
-
-> _“It works on my kitchen tablet.”_
-> 
-> North star. Success metric. Official motto.
-
-## 🔑 Core Principles
-
-### 1. **Trusted LAN Only**
-
-Glance assumes a hardened perimeter. All communication occurs over the local network.
-
-- No TLS in MVP. No auth on MQTT. No internet access required.
-- External services (e.g. Immich) are consumed only if *self-hosted* and *LAN-accessible*.
-
-### 2. **MQTT Is the Nervous System**
-
-Real-time data flows over MQTT. Every live panel subscribes; every sensor publishes.
-
-- Topics are configurable, templated, and scoped (e.g., `glance/<device-id>/…`).
-- WebSockets (`ws://`) are used — LAN-bound, anonymous.
-
-### 3. **Configuration as Truth**
-
-No magic strings. No hardcoded IPs, ports, or topics.
-
-- All infrastructure (`mqtt.host`, `ws_port`, `base_topic`) lives in `config/global.json`.
-- All device behavior (panels, overrides) lives in `config/<device-id>.json`.
-- JS core reads config → computes endpoints → connects. Nothing is baked in.
-
-### 4. **Panels, Not Widgets**
-
-A **Panel** is a full-screen, self-contained view (e.g., `clock`, `weather`, `metrics`).
-
-- Panels are *not* drag-and-droppable by end users.
-- Panels are authored by *me* — plain HTML/JS/CSS, no framework lock-in.
-- Layout, interactivity, and data binding are panel-internal concerns.
-- **Structure**: `/panels/<type>/panel.js` + optional `style.css` + `assets/`.
-
-### 5. **Vanilla First, Framework Never**
-
-- ES6+ JavaScript, CSS Grid/Flexbox, native APIs (`wakeLock`, `orientation`, `localStorage`).
-- Minimal external libs: `paho-mqtt.js`, `chart.js` — *self-hosted, versioned, audited*.
-- **No build step. No bundler. No `node_modules`.**
-
-### 6. **Kiosk by Default, Debuggable by Design**
-
-- Full-screen, landscape-locked, wake-locked on install.
-- **Installation gate**: CSS-based (`@media (display-mode: browser)`) shows install banner — no JS detection; PWA hides it.
-- Dev mode (`?dev=1`) enables console logs, keyboard nav, config reload.
-- Fallback: show last-known values + static clock if MQTT disconnects.
-
-### 7. **Assets Are Explicit, Not Implicit**
-
-- Global assets: `/assets/icons/`, `/assets/fonts/`, `/assets/img/` — predictable, cacheable.
-- Panel-local assets: `/panels/<type>/assets/` — co-located, optional, isolated.
-- Manifest icons point to `/assets/icons/icon-{192,512}.png`.
-
-### 8. **Start Minimal, Grow Organically**
-
-- MVP proves the loop: config → carousel → panel → MQTT → update.
-- New panels are *additive*: drop folder + register in config.
-- Backend services (Python) are added only when the frontend demands it.
-
-### 10. **Browser vs Home Screen Experience**  
-
-- URL parameters preserved: `?device=kitchen` → PWA shortcut  
-- CSS detects `display-mode: standalone` for kiosk optimizations  
-- Service Worker caches essentials for offline static panels
-
-## 🚫 Non-Goals (v1.0)
-
-| Feature | Reason |
-|---------|--------|
-| User accounts / roles | Overhead. Devices are trusted; config is dev-managed. |
-| Mobile (portrait/phone) support | Tablets only — landscape, 10"+ screens. |
-| Drag-and-drop layout editor | Too much JS. Layout is intentional, not emergent. |
-| OTA updates | Manual `rsync` & refresh is sufficient for personal use. |
-| Cloud sync / backup | My NAS is the backup. |
-| Internationalization (i18n) | English-first; strings are few and static. But regional settings for time and calendars are buil-it |
-| Docker / containerization | I prefer bare-metal Python; Glance frontend is static. |
-
-## 🧩 Architecture Snapshot
+## How It Works
 
 ```
-[Android Tablet]
-     │
-     ▼
-PWA (Chromium, kiosk mode)
- ├─ index.html + manifest.json + sw.js
- ├─ app.js → config loader → carousel → panel mounter
- ├─ style.css (global)
- ├─ assets/
- │   ├── icons/            ← app icons, favicon (pre-generated set)
- │   ├── fonts/            ← optional (e.g., Inter)
- │   └── img/              ← global graphics
- ├─ panels/
- │   └── clock/
- │       ├── panel.js
- │       ├── style.css     ← optional
- │       └── assets/       ← optional
- └─ lib/
-     ├─ paho-mqtt.js
-     └─ chart.umd.js       ← optional
+Tablet (PWA, kiosk mode)
+ ├── Reads config from HTTP server (/glance/config/global.json + /config/<device>.json)
+ ├── Builds carousel with panels from device config
+ ├── Each panel dynamically imports its own module
+ ├── Weather panel: MQTT ws://<host>:9001/mqtt → subscribes to forecast topics
+ ├── Health monitor runs every 5s → applies opacity/grayscale decay per-panel or per-stream
+ └── All JS, CSS, fonts, and icons are self-hosted on the HTTP server
 
-[HTTP Server]
- ├─ /glance/               → static files
- └─ /glance/config/        → global.json, kitchen.json, …
-
-[Mosquitto]
- └─ listener 9001 (LAN-only, ws, anon; configurable)
-     → topics: configured base e.g., glance/<device-id>/#
-
-[Other Services]
- └─ Tunnel Manager, NAS monitor, Immich, etc.
-     → publish to configured topics
+Deployment: rsync ./glance/ <user>@<nas>:/media/www/html/glance/
 ```
 
-## 📜 License & Scope
+The tablet opens `/glance/` in Chrome. The app loads `global.json` for system defaults, then `<device>.json` for panel layout overrides. The carousel renders one full-screen panel per device swipe gesture. Panels that receive live data through MQTT signal freshness to the health monitor. Unhealthy panels fade over time.
 
-- **License**: Think it later — it’s my lab
-- **Scope**: Personal use. No team. No budget. Infinite curiosity.
-- **Longevity**: Designed to run for years without breaking.
-- **Ethos**: *“If it’s not simple, it’s not finished.”*
+## Requirements
 
-# Attribution
+- Android tablet with Chrome (or any PWA-capable browser)
+- A local HTTP server to serve static files (e.g., nginx on NAS)
+- Mosquitto MQTT broker listening on a LAN WebSocket port (default `192.168.1.98:9001`)
 
-This project was built using AI-assisted development with Qwen. I told it what to build and the AI did a lot of typing. Commits with AI contributions are marked appropriately because I'm not going to pretend otherwise.
+## Quick Start
+
+1. Copy the `glance/` directory to your HTTP server root.
+2. Edit `glance/config/global.json` for your MQTT host, timezone, and locale.
+3. Add one device config file per tablet (e.g., `kitchen.json`).
+4. Install the PWA on each tablet by adding `/glance/` to Chrome Home Screen.
+
+The tablets enter kiosk mode automatically: full screen, landscape locked, wake lock active.
+
+## Usage
+
+Add or remove panels in a device config file. Each panel entry has three fields:
+
+```json
+{
+  "device_id": "kitchen",
+  "panels": [
+    { "type": "clock" },
+    {
+      "type": "weather",
+      "config": { "live": true }
+    }
+  ]
+}
+```
+
+To deploy changes, run `./sync.sh` for a live sync or `./sync.sh 1` for a dry-run. The script rsyncs the `glance/` directory to the NAS HTTP server over SSH. Refresh the tablet PWA to apply config changes (the web server disables caching for `/glance`).
+
+The tablet must be installed as a PWA first. Browsers without standalone display support show an install gate instead of the app. Configure the device ID via URL parameter (`?device=kitchen`) or accept the stored default from `localStorage`.
+
+## Configuration
+
+### Global config — `glance/config/global.json`
+
+Sets system-wide defaults for all tablets:
+
+- `locale` / `timezone` — date and language format
+- `date_format` — weekday, month, day display options
+- `time_format` — clock hour12 / hour / minute display options
+- `health.tick_ms` / `health.signal_ms` — health monitor tick and panel health-signal interval (ms)
+- `fade.start_sec` / `fade.full_sec` / `fade.min_opacity` — default fade control for live panels
+- `mqtt.host`, `mqtt.ws_port`, `mqtt.path` — MQTT broker connection
+- `kiosk.wake_lock` — keep the screen awake (boolean)
+- `kiosk.orientation_lock` — lock screen orientation (`landscape`)
+- `kiosk.hide_system_ui` — enter fullscreen and hide status bar (boolean)
+
+### Device config — `glance/config/<device_id>.json`
+
+Per-tablet overrides. A device config contains:
+
+- `device_id` — identifier for this tablet
+- `panels` — ordered list of `{ type, config? }` objects
+  - `type` — the panel folder name under `panels/`
+  - `config.live` — signal health updates (boolean; default false)
+  - `config.fade_start_sec` / `config.fade_full_sec` / `config.min_opacity` — fade control for live panels
+  - `config.subscriptions` — MQTT topic array for live data streaming
+  - `config.icons_path` — base URL for weather icons (weather)
+  - `config.max_chart_hours` — hourly chart point cap (weather)
+  - `config.max_daily_days` — daily forecast day cap (weather)
+  - `config.icon.size` / `config.icon.margin` / `config.icon.bottom_offset` — chart icon layout (weather)
+  - `config.chart_font_size` — chart tick font size (weather)
+  - `config.weather_props` — properties used for change detection (weather)
+
+The app deep-merges device config into global config. Device values win on conflict. The `device_id` and `panels` fields are not merge candidates — they replace the global defaults entirely.
+
+### Available panels
+
+| Type | Live Data | Purpose |
+|------|-----------|---------|
+| `clock`        | No  | Static clock with calendar and localization |
+| `weather`      | Yes | Current conditions, daily forecast, hourly temperature chart via MQTT |
+| `debug`        | No  | Locale and carousel verification for development |
+
+## Repository Structure
+
+```
+glance/
+├── app.js               # Application core: config loading, panel lifecycle, health monitor
+├── index.html           # PWA entry point with install gate
+├── manifest.json        # PWA manifest (fullscreen display, icons)
+├── style.css            # Global CSS variables, reset, carousel layout
+├── config/              # JSON configs — one global + one per device
+├── lib/                 # Self-hosted dependencies (Paho MQTT, Chart.js)
+├── panels/              # Panel modules — each has panel.js + style.css
+│   ├── clock/           # Static clock with locale-aware calendar
+│   ├── weather/         # Live weather via MQTT + temperature chart
+│   └── debug/           # Locale/carousel verification (dev use only)
+└── assets/              # Fonts, icons, images
+```
+
+## Attribution
+
+This project was built using AI-assisted development. Claude helped design the architecture. Grok handled documentation and code review. Self-hosted Claude/Qwen agents with local Qwen/Muse LLMs did the implementation work. Commits with AI contributions are marked appropriately.
